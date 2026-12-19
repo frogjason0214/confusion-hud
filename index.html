@@ -123,7 +123,7 @@ main{max-width:1280px;margin:0 auto;padding:16px clamp(10px,2.5vw,24px) 28px}
     </div>
     <div class="ctl">
       <label for="sens">靈敏度 <b id="sensV">1.0×</b></label>
-      <input type="range" id="sens" min="0.5" max="2" step="0.1" value="1">
+      <input type="range" id="sens" min="0.5" max="3" step="0.1" value="1">
       <label for="thr">「可能困惑」門檻 <b id="thrV">55</b></label>
       <input type="range" id="thr" min="30" max="85" step="1" value="55">
     </div>
@@ -138,7 +138,7 @@ main{max-width:1280px;margin:0 auto;padding:16px clamp(10px,2.5vw,24px) 28px}
   <div class="legend">
     <span><i class="sw" style="background:var(--cyan)"></i>平穩</span>
     <span><i class="sw" style="background:var(--amber)"></i>留意</span>
-    <span><i class="sw" style="background:var(--red)"></i>可能困惑（超過門檻持續 1 秒）</span>
+    <span><i class="sw" style="background:var(--red)"></i>可能困惑（超過門檻持續 0.7 秒）</span>
     <span><i class="sw" style="background:#fff"></i>校正中：新出現的臉前 3 秒請保持自然表情</span>
   </div>
 
@@ -154,11 +154,11 @@ const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmark
 
 // 臉部動作權重與滿格範圍（blendshape 分數高於個人基準多少時算滿格）
 const FEATS = [
-  { key: "brow",   name: "眉頭下壓", w: 0.5, range: 0.30, src: ["browDownLeft", "browDownRight"] },
-  { key: "squint", name: "瞇眼",     w: 0.3, range: 0.30, src: ["eyeSquintLeft", "eyeSquintRight"] },
-  { key: "press",  name: "抿嘴",     w: 0.2, range: 0.35, src: ["mouthPressLeft", "mouthPressRight"] },
+  { key: "brow",   name: "眉頭下壓", w: 0.90, range: 0.15, src: ["browDownLeft", "browDownRight"] },
+  { key: "squint", name: "瞇眼",     w: 0.65, range: 0.18, src: ["eyeSquintLeft", "eyeSquintRight"] },
+  { key: "press",  name: "抿嘴",     w: 0.50, range: 0.20, src: ["mouthPressLeft", "mouthPressRight"] },
 ];
-const CALIB_MS = 3000, SUSTAIN_MS = 1000, LOST_MS = 3000, TAU = 0.6, WATCH = 35;
+const CALIB_MS = 3000, SUSTAIN_MS = 700, LOST_MS = 3000, TAU = 0.4, WATCH = 30;
 const COL = { calm: "#3ee8ff", watch: "#ffb43e", alert: "#ff4d5e", calib: "#ffffff" };
 
 const $ = id => document.getElementById(id);
@@ -329,12 +329,13 @@ function score(t, now, dt) {
     t.calib = 1;
   }
   t.parts = {};
-  let raw = 0;
+  // 任一動作夠明顯就能單獨拉高指數，多個動作同時出現再往上疊
+  let keep = 1;
   for (const ft of FEATS) {
     const c = clamp((t.f[ft.key] - t.base[ft.key]) / (ft.range / sens), 0, 1);
-    t.parts[ft.key] = c; raw += ft.w * c;
+    t.parts[ft.key] = c; keep *= 1 - ft.w * c;
   }
-  raw *= 100;
+  const raw = 100 * (1 - keep);
   const alpha = 1 - Math.exp(-dt / TAU);
   t.ema += (raw - t.ema) * alpha;
   if (t.ema >= thr) { t.over = t.over || now; } else t.over = 0;
