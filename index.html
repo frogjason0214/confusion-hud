@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05080d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="困惑偵測">
+<title>困惑偵測 HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#05080d; --panel:#0b131c; --line:#16303d; --ink:#d9f6ff; --dim:#7fa6b5;
+  --cyan:#3ee8ff; --amber:#ffb43e; --red:#ff4d5e;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px clamp(14px,3vw,28px);border-bottom:1px solid var(--line);background:linear-gradient(180deg,#081019,#05080d)}
+h1{margin:0;font:700 22px/1 "Rajdhani","Noto Sans TC",sans-serif;letter-spacing:.04em;color:var(--cyan)}
+h1 small{font:500 13px "Noto Sans TC",sans-serif;color:var(--dim);margin-inline-start:10px;letter-spacing:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--dim);background:#08111a}
+.chip b{font:600 15px "Rajdhani",sans-serif;color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:#3a4a55}
+.dot.on{background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.dot.warn{background:var(--amber)}
+.dot.err{background:var(--red)}
+@media(max-width:520px){h1 small{display:none}header{padding:10px 12px}.chip{padding:3px 8px;font-size:12px}}
+</style>
+<header>
+  <h1>困惑偵測 HUD<small>多人即時臉部動作分析</small></h1>
+  <div class="chips">
+    <span class="chip"><span class="dot" id="mDot"></span><span id="mTxt">模型未載入</span></span>
+    <span class="chip">偵測人數 <b id="nFaces">0</b></span>
+    <span class="chip">FPS <b id="fps">0</b></span>
+  </div>
+</header>
+
+<style>
+main{max-width:1280px;margin:0 auto;padding:16px clamp(10px,2.5vw,24px) 28px}
+.stage{position:relative;width:100%;margin-inline:auto;aspect-ratio:16/9;background:radial-gradient(ellipse at center,#0a1824 0%,#04070b 70%);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage video{filter:saturate(.75) contrast(1.05) brightness(.9)}
+.stage video.mirror{transform:scaleX(-1)}
+.grid{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(rgba(62,232,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(62,232,255,.05) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(ellipse at center,#000 35%,transparent 85%)}
+.corner{position:absolute;width:34px;height:34px;border:2px solid var(--cyan);opacity:.55;pointer-events:none}
+.c1{top:10px;left:10px;border-right:0;border-bottom:0}.c2{top:10px;right:10px;border-left:0;border-bottom:0}
+.c3{bottom:10px;left:10px;border-right:0;border-top:0}.c4{bottom:10px;right:10px;border-left:0;border-top:0}
+.gate{position:absolute;inset:0;display:grid;place-items:center;padding:16px;overflow:auto;background:rgba(3,7,11,.82);backdrop-filter:blur(3px);z-index:2}
+.gate[hidden]{display:none}
+.card{width:min(520px,100%);padding:22px 22px 20px;border:1px solid #1f4757;border-radius:14px;background:linear-gradient(160deg,#0c1a25,#070d13);box-shadow:0 0 40px rgba(62,232,255,.08)}
+.card h2{margin:0 0 8px;font:700 22px/1.2 "Noto Sans TC",sans-serif;color:var(--ink)}
+.card p{margin:0 0 12px;color:var(--dim);font-size:14px}
+.consent{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:10px;margin:14px 0;cursor:pointer}
+.consent input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--cyan);flex:none}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid #2a6a80;background:#0e2633;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--cyan)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.btn.primary{background:var(--cyan);color:#031118;border-color:var(--cyan);font-weight:700}
+.btn.primary:disabled{opacity:.35;cursor:not-allowed}
+.err{color:#ffb3ba;font-size:14px;margin:10px 0 0;white-space:pre-line}
+.err:empty{display:none}
+.filebox{margin-top:10px;font-size:13px;color:var(--dim)}
+.filebox[hidden]{display:none}
+@media(max-width:600px){main{padding:10px 8px 24px}.stage{aspect-ratio:3/4;border-radius:10px}.card{padding:16px}.card h2{font-size:19px}.corner{width:22px;height:22px}}
+</style>
+<main>
+  <div class="stage" id="stage">
+    <video id="video" class="mirror" playsinline muted></video>
+    <canvas id="hud"></canvas>
+    <div class="grid"></div>
+    <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+    <div class="gate" id="gate">
+      <div class="card">
+        <h2>開始前確認</h2>
+        <p>這個工具會用鏡頭即時分析畫面中每張臉的眉頭下壓、瞇眼、抿嘴等臉部動作，推估「可能困惑」的程度。影像只在這台電腦的瀏覽器裡分析，不錄影、不上傳、不存檔。</p>
+        <label class="consent"><input type="checkbox" id="agree"><span>我已向畫面中的所有受測者說明用途，並取得他們的同意。</span></label>
+        <button class="btn primary" id="startBtn" disabled>啟動鏡頭與偵測</button>
+        <p class="err" id="gateErr"></p>
+        <div class="filebox" id="fileBox" hidden>
+          無法從網路載入模型時，可手動選擇模型檔（face_landmarker.task）：<br>
+          <input type="file" id="modelFile" accept=".task">
+        </div>
+      </div>
+    </div>
+  </div>
+
+<style>
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+.ctl{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.ctl label,.ctl .lbl{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--dim);margin-bottom:6px}
+.ctl label b{font:600 16px "Rajdhani",sans-serif;color:var(--ink)}
+.ctl input[type=range]{width:100%;accent-color:var(--cyan);height:28px}
+.ctl select{width:100%;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#08111a;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.ctl .toggle{display:flex;justify-content:flex-start;align-items:center;gap:8px;margin:0;min-height:36px;font-size:14px;color:var(--ink);cursor:pointer}
+.toggle input{width:20px;height:20px;accent-color:var(--cyan)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-size:14px;color:var(--dim)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:50%}
+.note{margin-top:14px;padding:12px 14px;border-inline-start:3px solid var(--amber);background:#0d1218;color:var(--dim);font-size:14px}
+.note b{color:var(--ink)}
+</style>
+  <div class="controls">
+    <div class="ctl">
+      <div class="lbl">操作</div>
+      <div class="row">
+        <button class="btn" id="stopBtn" disabled>停止</button>
+        <button class="btn" id="recalBtn" disabled>全部重新校正</button>
+        <button class="btn" id="flipBtn" disabled>切換前／後鏡頭</button>
+        <button class="btn" id="fsBtn">全螢幕</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <label for="sens">靈敏度 <b id="sensV">1.0×</b></label>
+      <input type="range" id="sens" min="0.5" max="2" step="0.1" value="1">
+      <label for="thr">「可能困惑」門檻 <b id="thrV">55</b></label>
+      <input type="range" id="thr" min="30" max="85" step="1" value="55">
+    </div>
+    <div class="ctl">
+      <div class="lbl"><span>鏡頭</span></div>
+      <select id="camSel" aria-label="選擇鏡頭"><option value="">預設鏡頭</option></select>
+      <label class="toggle"><input type="checkbox" id="mirror" checked>鏡像顯示（前鏡頭建議開啟）</label>
+      <label class="toggle"><input type="checkbox" id="detail">顯示臉部動作細節</label>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><i class="sw" style="background:var(--cyan)"></i>平穩</span>
+    <span><i class="sw" style="background:var(--amber)"></i>留意</span>
+    <span><i class="sw" style="background:var(--red)"></i>可能困惑（超過門檻持續 1 秒）</span>
+    <span><i class="sw" style="background:#fff"></i>校正中：新出現的臉前 3 秒請保持自然表情</span>
+  </div>
+
+  <p class="note"><b>如何解讀：</b>指數是「相對於這個人自己的平常表情」，眉頭下壓、瞇眼、抿嘴增加了多少，不是理解程度的測量。皺眉也可能是在專心或光線太強。看到紅色時，最好的做法是停下來問一句「這裡清楚嗎？」或請對方用自己的話說一遍。</p>
+</main>
+
+<script type="module">
+{
+const MP_VER = "1.2.3";
+const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`;
+const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`;
+const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+// 臉部動作權重與滿格範圍（blendshape 分數高於個人基準多少時算滿格）
+const FEATS = [
+  { key: "brow",   name: "眉頭下壓", w: 0.5, range: 0.30, src: ["browDownLeft", "browDownRight"] },
+  { key: "squint", name: "瞇眼",     w: 0.3, range: 0.30, src: ["eyeSquintLeft", "eyeSquintRight"] },
+  { key: "press",  name: "抿嘴",     w: 0.2, range: 0.35, src: ["mouthPressLeft", "mouthPressRight"] },
+];
+const CALIB_MS = 3000, SUSTAIN_MS = 1000, LOST_MS = 3000, TAU = 0.6, WATCH = 35;
+const COL = { calm: "#3ee8ff", watch: "#ffb43e", alert: "#ff4d5e", calib: "#ffffff" };
+
+const $ = id => document.getElementById(id);
+const video = $("video"), cv = $("hud"), ctx = cv.getContext("2d");
+let landmarker = null, stream = null, running = false, lastVT = -1, rafId = 0;
+let tracks = [], nextId = 1, sens = 1, thr = 55, mirror = true, detail = false;
+let fpsT = performance.now(), fpsN = 0;
+
+const setModel = (txt, cls) => { $("mTxt").textContent = txt; $("mDot").className = "dot " + (cls || ""); };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const showErr = msg => { $("gateErr").textContent = msg; };
+
+$("agree").addEventListener("change", e => { $("startBtn").disabled = !e.target.checked; });
+$("sens").addEventListener("input", e => { sens = +e.target.value; $("sensV").textContent = sens.toFixed(1) + "×"; });
+$("thr").addEventListener("input", e => { thr = +e.target.value; $("thrV").textContent = thr; });
+$("mirror").addEventListener("change", e => { mirror = e.target.checked; video.classList.toggle("mirror", mirror); });
+$("detail").addEventListener("change", e => { detail = e.target.checked; });
+$("recalBtn").addEventListener("click", () => { tracks = []; });
+$("stopBtn").addEventListener("click", stop);
+$("fsBtn").addEventListener("click", async () => {
+  try { document.fullscreenElement ? await document.exitFullscreen() : await $("stage").requestFullscreen(); } catch (e) {}
+});
+$("camSel").addEventListener("change", async () => { if (running) { try { await openCamera(); } catch (e) {} } });
+if (!document.fullscreenEnabled) $("fsBtn").hidden = true;
+let facing = "user";
+$("flipBtn").addEventListener("click", async () => {
+  facing = facing === "user" ? "environment" : "user";
+  $("camSel").value = "";
+  mirror = facing === "user"; $("mirror").checked = mirror; video.classList.toggle("mirror", mirror);
+  try { await openCamera(); } catch (e) { facing = facing === "user" ? "environment" : "user"; }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && running && video.paused) video.play().catch(() => {});
+});
+$("startBtn").addEventListener("click", start);
+$("modelFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  showErr("");
+  try { await loadModel(new Uint8Array(await f.arrayBuffer())); await start(); }
+  catch (err) { showErr("模型檔讀取失敗：" + err.message); }
+});
+
+async function loadModel(buffer) {
+  setModel("模型載入中…", "warn");
+  const { FaceLandmarker, FilesetResolver } = await import(MP_URL);
+  const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+  const base = buffer ? { modelAssetBuffer: buffer } : { modelAssetPath: MODEL_URL };
+  const opts = d => ({
+    baseOptions: { ...base, delegate: d },
+    runningMode: "VIDEO", numFaces: 6, outputFaceBlendshapes: true,
+    minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+  });
+  try { landmarker = await FaceLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch (e) { landmarker = await FaceLandmarker.createFromOptions(fileset, opts("CPU")); }
+  setModel("模型就緒", "on");
+}
+
+async function openCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const id = $("camSel").value;
+  const v = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  if (id) v.deviceId = { exact: id }; else v.facingMode = facing;
+  stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  tracks = []; lastVT = -1;
+  fitStage();
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("camSel"), cur = sel.value;
+    sel.innerHTML = '<option value="">預設鏡頭</option>' + devs.map((d, i) =>
+      `<option value="${d.deviceId.replace(/"/g, "&quot;")}">${(d.label || "鏡頭 " + (i + 1)).replace(/[<>&]/g, "")}</option>`).join("");
+    sel.value = cur;
+  } catch (e) {}
+}
+
+async function start() {
+  showErr("");
+  if (!window.isSecureContext) {
+    showErr("瀏覽器不允許在這個網址使用鏡頭。請直接用 Chrome 或 Edge 開啟這個 HTML 檔，或放在 https 網址上。");
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) { showErr("這個瀏覽器不支援鏡頭存取，請改用最新版 Chrome 或 Edge。"); return; }
+  $("startBtn").disabled = true; $("startBtn").textContent = "啟動中…";
+  try {
+    if (!landmarker) await loadModel();
+  } catch (e) {
+    setModel("模型載入失敗", "err");
+    showErr("模型下載失敗，請確認網路連線（需連到 cdn.jsdelivr.net 與 storage.googleapis.com）。\n" + (e.message || e));
+    $("fileBox").hidden = false;
+    resetStart(); return;
+  }
+  try {
+    await openCamera();
+  } catch (e) {
+    const m = e.name === "NotAllowedError" ? "鏡頭權限被拒絕。請在網址列左側的鎖頭圖示中允許使用攝影機，再按一次啟動。"
+      : e.name === "NotFoundError" ? "找不到攝影機，請確認鏡頭已連接。"
+      : e.name === "NotReadableError" ? "鏡頭正被其他程式（例如視訊會議）佔用，請先關閉後再試。"
+      : "無法開啟鏡頭：" + (e.message || e.name);
+    showErr(m); resetStart(); return;
+  }
+  $("gate").hidden = true; running = true;
+  $("stopBtn").disabled = false; $("recalBtn").disabled = false; $("flipBtn").disabled = false;
+  rafId = requestAnimationFrame(loop);
+}
+function fitStage() {
+  const vw = video.videoWidth, vh = video.videoHeight, st = $("stage");
+  if (!vw || !vh) return;
+  st.style.aspectRatio = `${vw} / ${vh}`;
+  st.style.width = `min(100%, calc(78svh * ${(vw / vh).toFixed(4)}))`;
+}
+video.addEventListener("resize", fitStage);
+function resetStart() { $("startBtn").disabled = !$("agree").checked; $("startBtn").textContent = "啟動鏡頭與偵測"; }
+
+function stop() {
+  running = false; cancelAnimationFrame(rafId);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null; tracks = [];
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  $("gate").hidden = false; resetStart();
+  $("stopBtn").disabled = true; $("recalBtn").disabled = true; $("flipBtn").disabled = true;
+  const st = $("stage"); st.style.aspectRatio = ""; st.style.width = "";
+  $("nFaces").textContent = 0; $("fps").textContent = 0;
+}
+
+// 取出三種臉部動作分數
+function features(bs, prev) {
+  const m = {}; for (const c of bs.categories) m[c.categoryName] = c.score;
+  const f = {};
+  for (const ft of FEATS) f[ft.key] = ft.src.reduce((s, k) => s + (m[k] || 0), 0) / ft.src.length;
+  const blink = ((m.eyeBlinkLeft || 0) + (m.eyeBlinkRight || 0)) / 2;
+  if (blink > 0.45 && prev) f.squint = prev.squint;   // 眨眼時瞇眼分數不可信，沿用上一格
+  return f;
+}
+
+// 依位置把這一格的臉對應到既有追蹤對象
+function match(dets, now) {
+  const used = new Set();
+  for (const d of dets) {
+    let best = null;
+    const lim = Math.max(0.08, d.size * 0.6);
+    for (const t of tracks) {
+      if (used.has(t)) continue;
+      const dist = Math.hypot(t.cx - d.cx, t.cy - d.cy);
+      if (dist < lim && (!best || dist < best.dist)) best = { t, dist };
+    }
+    let t = best?.t;
+    if (!t) {
+      t = { id: nextId++, born: now, n: 0, sum: { brow: 0, squint: 0, press: 0 }, base: null,
+            ema: 0, over: 0, cx: d.cx, cy: d.cy, size: d.size, f: d.f };
+      tracks.push(t);
+    }
+    used.add(t);
+    const a = 0.45;
+    t.cx += (d.cx - t.cx) * a; t.cy += (d.cy - t.cy) * a; t.size += (d.size - t.size) * a;
+    t.f = features(d.bs, t.f); t.seen = now; t.fresh = true;
+  }
+  tracks = tracks.filter(t => now - t.seen < LOST_MS);
+}
+
+function score(t, now, dt) {
+  if (!t.base) {
+    if (now - t.born < CALIB_MS) {
+      for (const k in t.sum) t.sum[k] += t.f[k];
+      t.n++; t.calib = (now - t.born) / CALIB_MS; return;
+    }
+    t.base = {}; for (const k in t.sum) t.base[k] = t.n ? t.sum[k] / t.n : t.f[k];
+    t.calib = 1;
+  }
+  t.parts = {};
+  let raw = 0;
+  for (const ft of FEATS) {
+    const c = clamp((t.f[ft.key] - t.base[ft.key]) / (ft.range / sens), 0, 1);
+    t.parts[ft.key] = c; raw += ft.w * c;
+  }
+  raw *= 100;
+  const alpha = 1 - Math.exp(-dt / TAU);
+  t.ema += (raw - t.ema) * alpha;
+  if (t.ema >= thr) { t.over = t.over || now; } else t.over = 0;
+  t.state = t.ema >= thr && now - t.over >= SUSTAIN_MS ? "alert" : t.ema >= WATCH ? "watch" : "calm";
+}
+
+let lastNow = performance.now();
+function loop() {
+  if (!running) return;
+  const now = performance.now(), dt = Math.min(0.2, (now - lastNow) / 1000); lastNow = now;
+  if (video.readyState >= 2 && video.videoWidth) {
+    if (cv.width !== video.videoWidth || cv.height !== video.videoHeight) { cv.width = video.videoWidth; cv.height = video.videoHeight; }
+    if (video.currentTime !== lastVT) {
+      lastVT = video.currentTime;
+      let res = null;
+      try { res = landmarker.detectForVideo(video, now); } catch (e) { console.error(e); }
+      if (res) {
+        const dets = (res.faceLandmarks || []).map((lm, i) => {
+          let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+          for (const p of lm) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+          return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size: Math.max(x1 - x0, (y1 - y0) * cv.height / cv.width), bs: res.faceBlendshapes?.[i] };
+        }).filter(d => d.bs);
+        for (const t of tracks) t.fresh = false;
+        match(dets, now);
+        for (const t of tracks) if (t.fresh) score(t, now, dt);
+        $("nFaces").textContent = tracks.filter(t => t.fresh).length;
+      }
+      fpsN++;
+    }
+    draw(now);
+  }
+  if (now - fpsT > 1000) { $("fps").textContent = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; }
+  rafId = requestAnimationFrame(loop);
+}
+
+// ---- HUD 繪製 ----
+function arc(x, y, r, a0, a1, w, col, alpha = 1, glow = 0) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.lineWidth = w;
+  if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glow; }
+  ctx.beginPath(); ctx.arc(x, y, r, a0, a1); ctx.stroke(); ctx.restore();
+}
+
+function draw(now) {
+  const W = cv.width, H = cv.height, cw = cv.clientWidth || W, u = (W / cw) * clamp(cw / 1000, 0.72, 1.2), t = now / 1000;
+  ctx.clearRect(0, 0, W, H);
+  const small = cw < 640, placed = [];
+  for (const tr of tracks) {
+    const x = (mirror ? 1 - tr.cx : tr.cx) * W, y = tr.cy * H;
+    const R = Math.max(40 * u, tr.size * W * 0.62);
+    const calib = !tr.base;
+    const col = calib ? COL.calib : COL[tr.state || "calm"];
+    const faded = tr.fresh ? 1 : 0.35;
+    const val = calib ? 0 : Math.round(clamp(tr.ema, 0, 100));
+    ctx.save(); ctx.globalAlpha = faded;
+
+    // 外圈刻度
+    ctx.strokeStyle = col; ctx.globalAlpha = faded * 0.55;
+    for (let i = 0; i < 72; i++) {
+      const a = i / 72 * Math.PI * 2, long = i % 6 === 0, r0 = R + 10 * u, r1 = r0 + (long ? 12 : 5) * u;
+      ctx.lineWidth = (long ? 2 : 1) * u;
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); ctx.stroke();
+    }
+    ctx.globalAlpha = faded;
+
+    // 主圈、旋轉弧段、內圈虛線
+    arc(x, y, R, 0, Math.PI * 2, 1.5 * u, col, 0.6);
+    for (let k = 0; k < 3; k++) {
+      const a = t * 0.9 + k * Math.PI * 2 / 3;
+      arc(x, y, R * 1.13, a, a + 0.75, 3 * u, col, 0.85, 8 * u);
+    }
+    ctx.save(); ctx.setLineDash([4 * u, 7 * u]); ctx.lineDashOffset = -t * 30 * u;
+    arc(x, y, R * 0.9, 0, Math.PI * 2, 1.2 * u, col, 0.45); ctx.restore();
+
+    // 進度弧：困惑指數或校正進度
+    const prog = calib ? tr.calib || 0 : val / 100, top = -Math.PI / 2;
+    arc(x, y, R + 30 * u, 0, Math.PI * 2, 6 * u, col, 0.12);
+    if (prog > 0.002) arc(x, y, R + 30 * u, top, top + prog * Math.PI * 2, 6 * u, col, 1, 14 * u);
+    // 門檻標記
+    if (!calib) {
+      const ta = top + thr / 100 * Math.PI * 2, r0 = R + 22 * u, r1 = R + 40 * u;
+      ctx.strokeStyle = COL.alert; ctx.lineWidth = 2 * u;
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(ta) * r0, y + Math.sin(ta) * r0); ctx.lineTo(x + Math.cos(ta) * r1, y + Math.sin(ta) * r1); ctx.stroke();
+    }
+
+    // 準星
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5 * u; ctx.globalAlpha = faded * 0.7;
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(x + s * R * 1.2, y); ctx.lineTo(x + s * (R * 1.2 + 16 * u), y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y + s * R * 1.2); ctx.lineTo(x, y + s * (R * 1.2 + 16 * u)); ctx.stroke();
+    }
+    ctx.globalAlpha = faded;
+
+    // 資訊面板（放右上，超出畫面就改到左上）
+    const pw = (small ? 138 : 170) * u, ph = (small ? (detail && !calib ? 118 : 74) : (detail && !calib ? 150 : 104)) * u;
+    const ang = -Math.PI / 4, ax = x + Math.cos(ang) * (R + 44 * u), ay = y + Math.sin(ang) * (R + 44 * u);
+    let right = ax + 30 * u + pw < W - 8 * u;
+    const kx = clamp(right ? ax + 30 * u : x - (ax - x) - 30 * u - pw, 6 * u, W - pw - 6 * u);
+    const ex = right ? kx : kx + pw;
+    let py = clamp(ay - ph * 0.6, 8 * u, H - ph - 8 * u);
+    // 避開已畫好的面板，往下挪
+    for (let k = 0; k < 8; k++) {
+      const hit = placed.find(r => kx < r.x + r.w && kx + pw > r.x && py < r.y + r.h && py + ph > r.y);
+      if (!hit) break;
+      py = hit.y + hit.h + 6 * u;
+      if (py + ph > H - 4 * u) { py = Math.max(4 * u, hit.y - ph - 6 * u); break; }
+    }
+    placed.push({ x: kx, y: py, w: pw, h: ph });
+    const lx0 = right ? ax : x - (ax - x);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5 * u;
+    ctx.beginPath(); ctx.moveTo(lx0, ay); ctx.lineTo(right ? lx0 + 20 * u : lx0 - 20 * u, py + 18 * u); ctx.lineTo(ex, py + 18 * u); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lx0, ay, 3.5 * u, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "rgba(4,12,18,.72)"; ctx.fillRect(kx, py, pw, ph);
+    ctx.strokeStyle = col; ctx.globalAlpha = faded * 0.5; ctx.lineWidth = 1 * u; ctx.strokeRect(kx, py, pw, ph);
+    ctx.globalAlpha = faded; ctx.fillStyle = col; ctx.fillRect(kx, py, 4 * u, ph);
+
+    const tx = kx + 14 * u;
+    ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+    ctx.fillStyle = "#9fd6e6"; ctx.font = `600 ${14 * u}px Rajdhani, "Noto Sans TC", sans-serif`;
+    ctx.fillText(`TARGET ${String(tr.id).padStart(2, "0")}`, tx, py + 22 * u);
+    if (small) {
+      if (calib) {
+        ctx.fillStyle = "#fff"; ctx.font = `700 ${18 * u}px "Noto Sans TC", sans-serif`;
+        ctx.fillText(`校正中 ${Math.round((tr.calib || 0) * 100)}%`, tx, py + 48 * u);
+      } else {
+        ctx.fillStyle = col; ctx.font = `700 ${32 * u}px Rajdhani, sans-serif`;
+        ctx.fillText(String(val), tx, py + 50 * u);
+        const nw = ctx.measureText(String(val)).width;
+        ctx.font = `600 ${15 * u}px Rajdhani, sans-serif`; ctx.fillText("%", tx + nw + 3 * u, py + 50 * u);
+        ctx.font = `500 ${12 * u}px "Noto Sans TC", sans-serif`; ctx.fillStyle = "#cfe9f2";
+        ctx.fillText({ calm: "平穩", watch: "留意", alert: "可能困惑" }[tr.state || "calm"], tx + nw + 22 * u, py + 50 * u);
+        if (detail && tr.parts) FEATS.forEach((ft, i) => {
+          const by = py + 62 * u + i * 15 * u, bw = pw - 64 * u;
+          ctx.fillStyle = "#9fb8c2"; ctx.font = `500 ${11 * u}px "Noto Sans TC", sans-serif`; ctx.fillText(ft.name, tx, by + 9 * u);
+          ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(tx + 46 * u, by, bw, 7 * u);
+          ctx.fillStyle = col; ctx.fillRect(tx + 46 * u, by, bw * tr.parts[ft.key], 7 * u);
+        });
+      }
+    } else if (calib) {
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${26 * u}px "Noto Sans TC", sans-serif`;
+      ctx.fillText(`校正中 ${Math.round((tr.calib || 0) * 100)}%`, tx, py + 58 * u);
+      ctx.font = `500 ${14 * u}px "Noto Sans TC", sans-serif`; ctx.fillStyle = "#cfe9f2";
+      ctx.fillText("請保持自然表情", tx, py + 86 * u);
+    } else {
+      ctx.fillStyle = col; ctx.font = `700 ${46 * u}px Rajdhani, sans-serif`;
+      if (tr.state === "alert") { ctx.shadowColor = col; ctx.shadowBlur = 12 * u; }
+      ctx.fillText(String(val), tx, py + 66 * u);
+      const nw = ctx.measureText(String(val)).width; ctx.shadowBlur = 0;
+      ctx.font = `600 ${20 * u}px Rajdhani, sans-serif`; ctx.fillText("%", tx + nw + 4 * u, py + 66 * u);
+      ctx.font = `500 ${14 * u}px "Noto Sans TC", sans-serif`; ctx.fillStyle = "#cfe9f2";
+      const label = { calm: "困惑指數・平穩", watch: "困惑指數・留意", alert: "困惑指數・可能困惑" }[tr.state || "calm"];
+      ctx.fillText(label, tx, py + 90 * u);
+      if (detail && tr.parts) {
+        FEATS.forEach((ft, i) => {
+          const by = py + 106 * u + i * 14 * u, bw = pw - 80 * u;
+          ctx.fillStyle = "#9fb8c2"; ctx.font = `500 ${12 * u}px "Noto Sans TC", sans-serif`;
+          ctx.fillText(ft.name, tx, by + 8 * u);
+          ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(tx + 54 * u, by, bw, 7 * u);
+          ctx.fillStyle = col; ctx.fillRect(tx + 54 * u, by, bw * tr.parts[ft.key], 7 * u);
+        });
+      }
+    }
+    ctx.restore();
+  }
+}
+}
+</script>
+</body>
+</html>
