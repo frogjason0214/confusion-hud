@@ -83,7 +83,7 @@ main{max-width:1280px;margin:0 auto;padding:16px clamp(10px,2.5vw,24px) 28px}
     <div class="gate" id="gate">
       <div class="card">
         <h2>開始前確認</h2>
-        <p>這個工具會用鏡頭即時分析畫面中每張臉的眉頭下壓、瞇眼、抿嘴等臉部動作，推估「可能困惑」的程度。影像只在這台電腦的瀏覽器裡分析，不錄影、不上傳、不存檔。</p>
+        <p>這個工具會用鏡頭即時分析畫面中每張臉的眉頭下壓、瞇眼、抿嘴等臉部動作，推估「可能困惑」的程度。影像只在這台裝置的瀏覽器裡分析，不錄影、不上傳、不存檔。</p>
         <label class="consent"><input type="checkbox" id="agree"><span>我已向畫面中的所有受測者說明用途，並取得他們的同意。</span></label>
         <button class="btn primary" id="startBtn" disabled>啟動鏡頭與偵測</button>
         <p class="err" id="gateErr"></p>
@@ -238,7 +238,7 @@ async function openCamera() {
 async function start() {
   showErr("");
   if (!window.isSecureContext) {
-    showErr("瀏覽器不允許在這個網址使用鏡頭。請直接用 Chrome 或 Edge 開啟這個 HTML 檔，或放在 https 網址上。");
+    showErr("瀏覽器不允許在這個網址使用鏡頭。請改用 https 網址開啟，或在電腦上直接用 Chrome／Edge 開啟 HTML 檔。");
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) { showErr("這個瀏覽器不支援鏡頭存取，請改用最新版 Chrome 或 Edge。"); return; }
